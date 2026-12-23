@@ -5,7 +5,7 @@ sidebarTitle: "MCP reference"
 icon: "plug"
 ---
 
-Lemonado's MCP server lets an external AI app work with your connected data. Start with [Connect an app](/external-ai) to enable access for the right company.
+Lemonado's MCP server lets an external AI app answer questions from your connected data and prepare changes in your ad accounts. You approve each ad change before it is applied. Start with [Connect an app](/external-ai) to enable access for the right company.
 
 <span id="server-addresses" />
 
@@ -19,7 +19,7 @@ https://mcp.lemonado.io/mcp
 
 Enable access for the company you want to use, then follow [Connect an app](/external-ai). The server uses **Streamable HTTP**. Configure it as a remote HTTP server in your client.
 
-For ChatGPT or Claude, select your app in Lemonado's **External access** settings and follow its guide. Directory connections are available once Lemonado is published in the app's directory.
+For ChatGPT or Claude, install Lemonado from the app's directory, or select your app in Lemonado's **External access** settings and follow its guide.
 
 This reference starts with the general MCP tools. [Integration details](#integration-details) for ChatGPT and Claude are at the end.
 
@@ -27,26 +27,26 @@ This reference starts with the general MCP tools. [Integration details](#integra
 
 These MCP tools do not load the memory files or instructions you have saved in Lemonado. There is no built-in MCP tool to read or write that memory. Asking the external AI app to “use Lemonado's memory” does not give it access.
 
-Give the external AI app any relevant business context, metric definitions, or reporting rules separately. For the dedicated analysis tools, include that context in the analysis request as described in [integration details](#integration-details).
+Give the external AI app any relevant business context, metric definitions, or reporting rules separately.
 
 ## General tools
 
 The `/mcp` address exposes the tools below. Your connection's scope and enabled features determine which company and action tools appear. A client may add its own prefix to the displayed tool names.
 
-### Data queries
+### Data
 
-- **`list_objects`**: Lists SQL-queryable tables and views available to the connection. No inputs.
-- **`get_object_details`**: Takes `viewName`. Returns columns for a regular view, or parameters and usage details for a parameterized view.
-- **`execute_sql`**: Takes `sql`. Returns results from a read-only ClickHouse SQL query, with columns and a bounded row preview.
-- **`get_google_ads_resource_metadata`**: Takes `viewName` and optional `resourceName`. Returns valid Google Ads resources, or fields and compatibility metadata for one resource.
+- **`find_data_readers`**: Takes `needs`, a list of what you want to read, such as `spend by campaign per day`. Returns the matching datasets and connector readers, with their columns and arguments.
+- **`list_data_readers`**: Lists every dataset and connector reader the connection can use. Use it to browse, or when a search misses the right source.
+- **`query_data`**: Takes `sql`. Runs one `SELECT` over the readers you found and returns a bounded preview of the rows.
+- **`dataset_sync`**: Lists the datasets Lemonado can keep synced and shows their status. Admins and owners can also turn syncing on or off.
 
-The external AI app writes the SQL. Lemonado checks access, executes the query, and returns results; `execute_sql` does not run an AI analysis of those results.
+The external AI app writes the SQL. Lemonado checks access, runs the query, and returns the results. `query_data` reads data and changes nothing. Changes go through the [change tools](#changes).
 
 Use this order:
 
-1. Call `list_objects` to find the available source.
-2. Call `get_object_details` with its returned `viewName`. Use its documented parameters and account identifiers. For Google Ads, also use `get_google_ads_resource_metadata` before choosing fields.
-3. Call `execute_sql` with a read-only query built from that information.
+1. Call `find_data_readers` with what you need to know.
+2. Load the readers you want by passing their IDs in `ids`.
+3. Call `query_data` with a query built from that information.
 4. Check the result's `preview.truncated` field. If it is `true`, the displayed rows are only a preview. Aggregate or narrow the query before drawing conclusions from them.
 
 An empty result means the query returned no matching rows. A failed query does not mean the metric was zero.
@@ -55,28 +55,51 @@ An empty result means the query returned no matching rows. A failed query does n
 
 These tools appear when company discovery is available and the connection is not already fixed to one company.
 
-- **`list_companies`**: Lists available companies with their project IDs, names, and descriptions. No inputs. Use a returned project ID as `companyId` when requesting details.
+- **`list_companies`**: Lists the companies the connection can reach. No inputs. Use a returned ID in the other tools.
 - **`get_company_details`**: Takes `companyId`. Returns source bindings and identifiers for a selected company.
 
-`list_clients` and `get_client_details` are legacy aliases. The latter uses `clientId` instead of `companyId`.
+### Changes
 
-### Connector actions
+An external AI app can change connected services as well as read from them. There are two ways, depending on the service.
 
-Some connected services expose actions rather than SQL tables. A service missing from `list_objects` may still be available through `list_actions`.
+**Google Ads and Meta Ads**
 
-- **`list_actions`**: Lists enabled actions and their approval policies.
-- **`get_action_details`**: Takes `actionId`. Returns the action's input schema and approval policy.
-- **`execute_action`**: Takes `actionId` and optional `arguments`. Returns the result of executing an allowed connector action.
+- **`prepare_ad_change`**: Prepares a change for review, such as a new budget, a paused campaign, or added negative keywords. It reads the current settings and prepares a draft. Nothing changes in the ad account until a person approves it.
 
-All three also require `clientId` when the connection is not fixed to one company.
+In ChatGPT and Claude, the draft appears as a review card in the chat. Other apps get a link that opens the same review in Lemonado.
 
-Call `get_action_details` before executing an action, and match its input schema. Actions can include writes, so the general MCP connection is not universally read-only. Lemonado enforces the action's policy. Actions requiring approval return an approval-required error instead of running from an external MCP client.
+**Other connected services**
+
+- **`execute_action`**: Runs one action in a connected service, such as creating or updating a record.
+
+You choose which actions an external AI app may run. An action that is set to require approval returns an approval-required error instead of running. An action that is allowed runs straight away, without a review card.
+
+**Finding an action**
+
+- **`list_connection_actions`**: Lists the connections that can be changed. Pass a connection's ID to list its actions.
+- **`list_actions`**: Lists the actions enabled for a company, with their approval policies.
+- **`get_action_details`**: Returns an action's input schema, its approval policy, and which tool runs it.
+
+Call `get_action_details` before you run an action, match its input schema, and use the tool it names.
+
+### Ads and competitors
+
+- **`show_ads`**: Shows the company's own ads, ranked by a metric you choose.
+- **`find_competitors`** and **`follow_competitor`**: Look up competitors, and add or remove the ones you follow.
+- **`competitor_ads`** and **`competitor_summary`**: Return a competitor's latest ads, and a summary of their themes, hooks, and formats.
+- **`ad_insights`** and **`analyze_ad`**: Return the stored analysis of an ad, or analyze a new one. Analyzing a new ad uses credits.
+- **`save_ad_to_board`**: Saves a competitor's ad to a board in Lemonado.
+
+### Setup and support
+
+- **`list_connectors`**, **`connect_data`**, and **`manage_connector`**: Show which marketing sources are connected, start a new connection, and change which accounts a connection uses. A person signs in and picks the accounts.
+- **`contact_lemonado`**: Returns how to reach the Lemonado team.
 
 ## Access and troubleshooting
 
 - **Authentication:** Follow the in-app setup for OAuth or, where offered, a generated bearer token. Use the expiry shown when generating a token; do not assume it lasts forever.
 - **Scope:** Tools can access only the companies and sources allowed by the connection and Lemonado's permission checks. Giving the AI an account ID does not grant access to it.
-- **Missing tool:** Check the configured server address and refresh your client's tool discovery. The general and analysis addresses expose different catalogs.
+- **Missing tool:** Check the configured server address and refresh your client's tool discovery. Each server address has its own set of tools.
 - **Missing source or account:** Check the selected company and its connected accounts in Lemonado. Use the appropriate discovery tools before querying.
 - **No data or partial results:** Check dates, account selection, returned warnings, and preview limits. Do not treat missing or failed data as zero.
 - **Stop access:** Turn off the connection in **External access** in the company's settings.
@@ -99,49 +122,29 @@ https://mcp.lemonado.io/chatgpt/mcp
 https://mcp.lemonado.io/claude/mcp
 ```
 
-These integrations expose the four read-only tools below, with results presented for each app. They do not expose the general MCP tool catalog.
+Both integrations can read your connected data, prepare changes in Google Ads and Meta Ads, show your ads and your competitors' ads, and connect new marketing sources. Results are presented for each app.
 
 An existing Claude or ChatGPT connection may use `/mcp`. Check its configured address when troubleshooting; the app name alone does not identify its tools. All three addresses use Streamable HTTP. OAuth authorization is specific to the address, so changing it requires a new authorization through the setup flow.
 
-### Analysis tools
+### How they differ from the general tools
 
-Both `/chatgpt/mcp` and `/claude/mcp` expose these four tools. All four are read-only.
+- **Claude** has the general tools except `dataset_sync`, `list_actions`, and `get_company_details`.
+- **ChatGPT** finds data with `list_data_sources` and `find_data_sources`, and ad accounts with `list_ad_accounts`. It can prepare changes in Google Ads and Meta Ads. It does not include `execute_action`, so it cannot run actions in other connected services.
 
-- **`list_projects`**: Finds companies or projects available through your connection. No inputs.
-- **`list_project_sources`**: Takes `projectId`. Finds its connected sources and account identities.
-- **`answer_data_question`**: Asks Lemonado to query and analyze connected marketing data.
-- **`explain_metric_change`**: Compares a metric between two periods and inspects supported breakdowns.
+### Examples
 
-In these tools, `projectId` identifies the company or project returned by `list_projects`. Include relevant business context in `question` for `answer_data_question`, or in `metric` for `explain_metric_change`. Lemonado uses that request, source information, query results, and its built-in analysis prompts.
-
-#### Ask a data question
-
-`answer_data_question` accepts:
-
-- **`question`**: Required. Include the question, source, and selected account.
-- **`projectId`**: Use an ID returned by `list_projects`. You can omit it when only one project is available.
-- **`timeRange`**: Optional date range. If neither this field nor the question specifies dates, the tool uses the last 30 days.
-- **`timeZone`**: Optional IANA time zone, such as `Europe/Stockholm`, for resolving relative dates. Without it, relative dates use UTC. This does not change the reporting calendar of daily source data.
-
-For example, ask your AI app:
+Ask a data question:
 
 > Show spend, clicks, and conversions for my selected Google Ads account from 1 to 7 October 2026.
 
-The AI app discovers the project and account, then sends the question to Lemonado. If several accounts match, choose the one you intend to use.
-
-#### Compare two periods
-
-`explain_metric_change` accepts:
-
-- **`metric`**: Required. Name the metric, source, account, and any requested filters.
-- **`currentPeriod`** and **`comparisonPeriod`**: Required date ranges.
-- **`projectId`** and **`timeZone`**: The same rules as above.
-- **`breakdowns`**: Optional dimensions, such as campaign or device. The tool inspects up to two requested dimensions, chooses one supported dimension when omitted, or returns totals only when given `[]`.
-
-For example:
+Compare two periods:
 
 > Compare Google Ads spend for my selected account on 1–7 October versus 24–30 September 2026, broken down by campaign.
 
-Both analysis tools use AI inside Lemonado to plan data queries. Lemonado calculates period comparisons from the query results; `answer_data_question` can also use AI to summarize the results. Responses can include tables, charts, sources, and coverage warnings. Discovery calls do not run that analysis. Observed changes identify contributions in the returned data; they do not by themselves establish a cause.
+Prepare a change:
 
-These four tools do not create saved Studio reports, schedule routines, connect new data sources, or change campaigns.
+> Lower the daily budget of my Brand campaign in Google Ads by 20%.
+
+The AI app finds the company and account, then asks Lemonado. If several accounts match, choose the one you intend to use. For the last example, you get a draft to review. The budget changes only after you approve it.
+
+Observed changes identify contributions in the returned data; they do not by themselves establish a cause.
