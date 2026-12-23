@@ -1,12 +1,12 @@
 ---
 title: "Use your data in another AI app"
-description: "Let an AI app such as Claude or ChatGPT read a company's Lemonado data."
+description: "Let an AI app such as Claude or ChatGPT work with a company's Lemonado data and prepare ad changes."
 sidebarTitle: "Other AI apps"
 icon: "key-round"
 mode: "wide"
 ---
 
-Already use another AI app? **External access** lets it read the data connected to a company in Lemonado.
+Already use another AI app? **External access** lets it answer questions from the data connected to a company in Lemonado, and prepare changes in Google Ads and Meta Ads for you to approve.
 
 You need to be a workspace owner or admin to set this up.
 
@@ -19,7 +19,7 @@ You need to be a workspace owner or admin to set this up.
 
 Lemonado calls this connection an **MCP**. You do not need to write code to follow the in-app setup.
 
-For ChatGPT and Claude, directory connections are available once Lemonado is published in the app's directory. Follow the selected app's guide in Lemonado.
+For ChatGPT and Claude, you can also install Lemonado from the app's own directory.
 
 <Frame caption="Turn on access only for the company you want to use in another AI app.">
   <img src="/images/screenshots/external-access.png" alt="Company External access settings with the connection switched off" />
@@ -33,7 +33,14 @@ To stop access, return to **External access** and turn the connection off.
 
 ## What the connection uses
 
-The connection gives your AI app tools to work with the data you allow it to access. Some tools return data for your AI app to interpret; the dedicated ChatGPT and Claude analysis tools also run analysis inside Lemonado.
+The connection gives your AI app tools to work with the data you allow it to access.
+
+## What it can change
+
+- **Google Ads and Meta Ads:** Your AI app can prepare a change, such as a new budget or a paused campaign. You review it, and nothing is applied until you approve it.
+- **Other connected services:** In Claude and other apps that use the general connection, you choose which actions the app may run. Actions set to require approval do not run from outside Lemonado. ChatGPT cannot run these actions.
+
+## Memory and instructions
 
 Lemonado's saved memory and instructions are not loaded through these MCP tools. Give your external AI app any business context or reporting rules it needs separately.
 
